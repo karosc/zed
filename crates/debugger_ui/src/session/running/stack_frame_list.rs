@@ -277,6 +277,14 @@ impl StackFrameList {
                 return;
             }
         };
+        let first_stack_frame_to_open = stack_frames.iter().find_map(|stack_frame| {
+            stack_frame
+                .dap
+                .source
+                .as_ref()
+                .is_some_and(|source| source.path.is_some())
+                .then(|| stack_frame.dap.clone())
+        });
 
         let worktree_prefixes: Vec<_> = self
             .workspace
@@ -338,7 +346,15 @@ impl StackFrameList {
         self.entries = entries;
         self.filter_entries_indices = filter_entries_indices;
 
-        if let Some(ix) = first_stack_frame_with_path
+        if let Some(stack_frame) = first_stack_frame_to_open.filter(|_| open_first_stack_frame) {
+            let ix = self.entries.iter().position(|entry| match entry {
+                StackFrameEntry::Normal(frame) => frame.id == stack_frame.id,
+                StackFrameEntry::Collapsed(_) | StackFrameEntry::Label(_) => false,
+            });
+            self.select_ix(ix, cx);
+            self.go_to_stack_frame_inner(stack_frame, window, cx)
+                .detach_and_log_err(cx);
+        } else if let Some(ix) = first_stack_frame_with_path
             .or(first_stack_frame)
             .filter(|_| open_first_stack_frame)
         {
